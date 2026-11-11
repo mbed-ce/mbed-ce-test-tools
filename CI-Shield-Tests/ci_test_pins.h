@@ -160,6 +160,20 @@
 #define PIN_ANALOG_OUT P0_14
 #endif
 
+// Overrides for FRDM_K64F
+#if TARGET_MCU_KINETIS_K_SERIES
+#define PIN_ANALOG_OUT DAC0_OUT
+#define ANALOG_OUT_IS_NOT_REGULAR_GPIO 1 // PIN_ANALOG_OUT is not a GPIO
+#endif
+
+#ifdef TARGET_FRDM_K64F
+#define PIN_ANALOG_IN ARDUINO_UNO_A0 // This is using a CI shield Rev 2 so the pinmapping is different
+#endif
+
+#if TARGET_MCU_KL4x
+#define CI_SHIELD_NO_OPEN_DRAIN 1
+#endif
+
 // Default definitions, if not overridden above.  These use the Arduino Uno form factor.
 #ifdef TARGET_FF_ARDUINO_UNO
 

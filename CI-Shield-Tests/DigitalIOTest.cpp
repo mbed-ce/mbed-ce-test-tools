@@ -89,6 +89,7 @@ void DigitalIO_PullUpPullDown_Test()
     TEST_ASSERT_MESSAGE(1 == din.read(),"Expected value to be 1, read value was not one");
 }
 
+#ifndef CI_SHIELD_NO_OPEN_DRAIN
 // Test that open-drain mode works as expected
 template <PinName dout_pin, PinName din_pin>
 void DigitalIO_OpenDrain_Test()
@@ -120,6 +121,7 @@ void DigitalIO_OpenDrain_Test()
     TEST_ASSERT_MESSAGE(0 == openDrain.read(), "openDrain was high!");
     TEST_ASSERT_MESSAGE(0 == connectedPin.read(), "connectedPin was high!");
 }
+#endif
 
 utest::v1::status_t test_setup(const size_t number_of_cases) {
     // Setup Greentea using a reasonable timeout in seconds
@@ -130,7 +132,7 @@ utest::v1::status_t test_setup(const size_t number_of_cases) {
     static DigitalIn analogInPin(PIN_ANALOG_IN, PullNone);
 #endif
 
-#ifdef PIN_ANALOG_OUT
+#if PIN_ANALOG_OUT && !(ANALOG_OUT_IS_NOT_REGULAR_GPIO)
     // DAC pin is connected to GPOUT1 so make sure to tristate it for this test
     static DigitalIn dacPin(PIN_ANALOG_OUT, PullNone);
 #endif
@@ -145,7 +147,9 @@ Case cases[] = {
     Case("Digital I/O GPIN_2 -> GPOUT_2 (Stack Allocated)", DigitalIO_StackAllocated_Test<PIN_GPOUT_2, PIN_GPIN_2>),
     Case("Digital I/O GPOUT_2 -> GPIN_2 (Stack Allocated)", DigitalIO_StackAllocated_Test<PIN_GPIN_2, PIN_GPOUT_2>),
     Case("Digital I/O Pull-Up and Pull-Down Mode", DigitalIO_PullUpPullDown_Test<PIN_GPIN_2, PIN_GPOUT_2>),
+#ifndef CI_SHIELD_NO_OPEN_DRAIN
     Case("Digital I/O Open Drain Mode", DigitalIO_OpenDrain_Test<PIN_GPIN_2, PIN_GPOUT_2>)
+#endif
 };
 
 Specification specification(test_setup, cases, greentea_continue_handlers);

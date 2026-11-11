@@ -15,18 +15,69 @@ import shlex
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from typing import List, cast, Optional, Tuple
 from dataclasses import dataclass
 import pathlib
 
 import usb1
+from serial.tools import list_ports_common, list_ports
 
 from . import usb_serial_numbers
 
 from mbed_host_tests.host_tests_logger import HtrunLogger
 
-# This is the fastest that I can *consistently* make work
-LOGIC_ANALYZER_FREQUENCY = 2 # MHz
+def find_ci_shield_logic_analyzer() -> tuple[bool, str]:
+    """
+    Find the CI shield logic analyzer according to the ``MBED_CI_SHIELD_SERIAL_NUMBER`` env variable
+
+    :return: Tuple of (is rp2350, connection string for Sigrok)
+    """
+
+    if not "MBED_CI_SHIELD_SERIAL_NUMBER" in os.environ:
+        raise RuntimeError("Must set CI shield serial number before running this code.")
+
+    serno = os.environ["MBED_CI_SHIELD_SERIAL_NUMBER"]
+
+    if serno.startswith("SN2") or serno.startswith("SN3"):
+        # Rev 2/3 CI shield, uses fx2lafw logic analyzer.
+        # See example here of how to iterate through USB devices:
+        # https://github.com/vpelletier/python-libusb1/blob/master/examples/scan_device_tree.py
+        fx2lafw_serial_number = "Mbed CE CI FX2LAFW " + serno
+        with usb1.USBContext() as context:
+            for dev in context.getDeviceIterator(skip_on_error=True):
+                dev: usb1.USBDevice
+                if dev.getVendorID() == 0x1d50 and dev.getProductID() == 0x608c: # FX2LAFW VID and PID
+                    try:
+                        # The script that builds fx2lafw firmware images sets the serial number to this format
+                        if dev.getSerialNumber() == fx2lafw_serial_number:
+                            # Found it!
+                            return False, f"fx2lafw:conn={dev.getBusNumber()}.{dev.getDeviceAddress()}"
+                    except usb1.USBError as ex:
+                        raise RuntimeError(f"Found USB device matching FX2LAFW logic analyzer VID & PID, but cannot open it.  Check udev rules (on Linux) or WinUSB driver (on Windows)") from ex
+
+            raise RuntimeError("Could not find logic analyzer USB device for shield with serial number " + serno)
+
+    else:
+        # Rev 4+ CI shield, uses RP2350 serial number. This enumerates as a TTY serial port
+        # (though it still runs over USB, there is no actual serial port involved)
+        serial_port_generator: Sequence[list_ports_common.ListPortInfo] = list_ports.comports()
+        expected_serno = "Mbed_SR_Pico_" + serno
+        for serial_port in serial_port_generator:
+            if serial_port.serial_number is not None:
+                # Note: Testing on Windows, the serial number always gets converted to uppercase.
+                # So we have to lowercase both values before comparing them.
+                if serial_port.serial_number.lower() == expected_serno.lower():
+                    # Found!
+                    return True, "raspberrypi-pico:conn=" + serial_port.device
+
+        raise RuntimeError("Could not find logic analyzer serial device for shield with serial number " + serno)
+
+    def _search_for_fx2lafw_usb_device(self, serno: str) -> Tuple[int, int]:
+        """
+        Search for an FX2LAFW USB device with the given serial number.
+        Returns tuple of (bus, address) that can be passed to Sigrok.
+        """
 
 
 SIGROK_COMMAND = ["sigrok-cli"]
@@ -51,27 +102,6 @@ class SigrokRecorderBase(abc.ABC):
         self._last_test_case_name = None
         self._recording_index_this_test_case = 0
 
-    def _search_for_fx2lafw_usb_device(self, serno: str) -> Tuple[int, int]:
-        """
-        Search for an FX2LAFW USB device with the given serial number.
-        Returns tuple of (bus, address) that can be passed to Sigrok.
-        """
-
-        # See example here of how to iterate through USB devices:
-        # https://github.com/vpelletier/python-libusb1/blob/master/examples/scan_device_tree.py
-        with usb1.USBContext() as context:
-            for dev in context.getDeviceIterator(skip_on_error=True):
-                dev: usb1.USBDevice
-                if dev.getVendorID() == 0x1d50 and dev.getProductID() == 0x608c: # FX2LAFW VID and PID
-                    try:
-                        # The script that builds fx2lafw firmware images sets the serial number to this format
-                        # (see here: https://github.com/mbed-ce/mbed-ce-ci-shield-v2/blob/master/Firmware/fx2lafw_update_serial_number.py#L29)
-                        if dev.getSerialNumber() == serno:
-                            return (dev.getBusNumber(), dev.getDeviceAddress())
-                    except usb1.USBError:
-                        self.logger.prn_wrn(f"Found USB device matching FX2LAFW logic analyzer VID & PID, but cannot open it.  Check udev rules (on Linux) or WinUSB driver (on Windows)")
-            
-            raise RuntimeError("Could not find logic analyzer USB device for shield with serial number " + usb_serial_numbers.CI_SHIELD_SERNO)
 
 
     def _start_sigrok(self, sigrok_args: List[str], record_time: float, test_name: str, test_case_name: str):
@@ -86,13 +116,14 @@ class SigrokRecorderBase(abc.ABC):
         :param test_case_name: Name of the test case, for data logging
         """
 
-        if usb_serial_numbers.FX2LAFW_SERIAL_NUMBER is None:
-            driver_conn_string = ""
+        self._using_rpi_pico_analyzer, self._sigrok_connect_string = find_ci_shield_logic_analyzer()
+
+        if self._using_rpi_pico_analyzer:
+            # We should be able to run a bit faster here as the RP2350 uses RLE and has more RAM to work with
+            self._sigrok_freq = 10 # MHz
         else:
-            # Connect to specific bus and address where this serial number of logic analyzer lives
-            # https://manpages.ubuntu.com/manpages/jammy/man1/sigrok-cli.1.html#:~:text=To%20select%20a%20specific%20USB,%2Dut61e%3Aconn%3D1a86.
-            fx2lafw_bus, fx2lafw_address = self._search_for_fx2lafw_usb_device(usb_serial_numbers.FX2LAFW_SERIAL_NUMBER)
-            driver_conn_string = f":conn={fx2lafw_bus}.{fx2lafw_address}"
+            # This is the fastest that I can *consistently* make work
+            self._sigrok_freq = 2 # MHz
 
         # Create a unique filename for this test case
         if self._last_test_case_name != test_case_name:
@@ -120,7 +151,7 @@ class SigrokRecorderBase(abc.ABC):
 
         # Run sigrok for the specified amount of milliseconds
         command = [*SIGROK_COMMAND,
-                    "--driver", "fx2lafw" + driver_conn_string,  # Set driver to FX2LAFW
+                    "--driver", self._sigrok_connect_string,  # Set driver to FX2LAFW
 
                     # For decoding messages right at the trigger, we need to change the "capture ratio"
                     # option so that just a few samples are kept from before the trigger.
@@ -128,7 +159,7 @@ class SigrokRecorderBase(abc.ABC):
                     # The hard part was figuring out how to change the capture ratio from the CLI as 
                     # there is zero documentation.
                     # It appears that it's a percentage from 0 to 100.
-                    "--config", f"samplerate={LOGIC_ANALYZER_FREQUENCY} MHz:captureratio=5",
+                    "--config", f"samplerate={self._sigrok_freq} MHz:captureratio=5",
 
                     "--time", str(round(record_time * 1000)),
 

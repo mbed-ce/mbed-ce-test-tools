@@ -114,7 +114,7 @@ utest::v1::status_t test_setup(const size_t number_of_cases) {
     static DigitalIn analogInPin(PIN_ANALOG_IN, PullNone);
 #endif
 
-#ifdef PIN_ANALOG_OUT
+#if PIN_ANALOG_OUT && !(ANALOG_OUT_IS_NOT_REGULAR_GPIO)
     // DAC pin is connected to GPOUT1 so make sure to tristate it for this test
     static DigitalIn dacPin(PIN_ANALOG_OUT, PullNone);
 #endif
