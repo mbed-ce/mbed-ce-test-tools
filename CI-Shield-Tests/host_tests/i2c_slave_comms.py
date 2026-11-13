@@ -18,7 +18,7 @@ this_script_dir = pathlib.Path(os.path.dirname(__file__))
 sys.path.append(str(this_script_dir / ".."))
 
 from host_test_utils.sigrok_interface import SigrokI2CRecorder, pretty_print_i2c_data, I2CStart, I2CRepeatedStart, I2CWriteToAddr, I2CReadFromAddr, I2CDataByte, I2CAck, I2CNack, I2CStop, I2CBusData, pretty_diff_i2c_data
-from host_test_utils.usb_serial_numbers import CY7C65211_SERIAL_NUMBER
+from host_test_utils.usb_serial_numbers import get_cy7c65211_serial_number
 
 class I2CSlaveCommsTest(BaseHostTest):
 
@@ -171,7 +171,7 @@ class I2CSlaveCommsTest(BaseHostTest):
                                 cy_serial_bridge.DEFAULT_VID, 
                                 cy_serial_bridge.DEFAULT_PID, 
                                 cy_serial_bridge.OpenMode.I2C_CONTROLLER,
-                                CY7C65211_SERIAL_NUMBER)
+                                get_cy7c65211_serial_number())
         
         # Enter serial bridge
         with contextlib.ExitStack() as temp_exit_stack: # Creates a temporary ExitStack

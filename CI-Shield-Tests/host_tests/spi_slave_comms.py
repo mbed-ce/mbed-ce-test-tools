@@ -19,7 +19,7 @@ this_script_dir = pathlib.Path(os.path.dirname(__file__))
 sys.path.append(str(this_script_dir / ".."))
 
 from host_test_utils.sigrok_interface import SigrokSPIRecorder, SPITransaction, pretty_diff_spi_data
-from host_test_utils.usb_serial_numbers import CY7C65211_SERIAL_NUMBER
+from host_test_utils.usb_serial_numbers import get_cy7c65211_serial_number
 
 
 class SPISlaveCommsTest(BaseHostTest):
@@ -128,7 +128,7 @@ class SPISlaveCommsTest(BaseHostTest):
                                 cy_serial_bridge.DEFAULT_VID, 
                                 cy_serial_bridge.DEFAULT_PID, 
                                 cy_serial_bridge.OpenMode.SPI_CONTROLLER,
-                                CY7C65211_SERIAL_NUMBER)
+                                get_cy7c65211_serial_number())
         
         # Enter serial bridge
         with contextlib.ExitStack() as temp_exit_stack: # Creates a temporary ExitStack
@@ -167,5 +167,5 @@ class SPISlaveCommsTest(BaseHostTest):
                 cy_serial_bridge.DEFAULT_VID,
                 cy_serial_bridge.DEFAULT_PID,
                 cy_serial_bridge.OpenMode.I2C_CONTROLLER,
-                CY7C65211_SERIAL_NUMBER) as i2c_bridge:
+                get_cy7c65211_serial_number()) as i2c_bridge:
             pass

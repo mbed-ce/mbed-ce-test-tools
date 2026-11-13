@@ -35,7 +35,7 @@ def find_ci_shield_logic_analyzer() -> tuple[bool, str]:
     """
 
     if not "MBED_CI_SHIELD_SERIAL_NUMBER" in os.environ:
-        raise RuntimeError("Must set CI shield serial number before running this code.")
+        raise RuntimeError("Must set MBED_CI_SHIELD_SERIAL_NUMBER before running this code.")
 
     serno = os.environ["MBED_CI_SHIELD_SERIAL_NUMBER"]
 
@@ -101,6 +101,7 @@ class SigrokRecorderBase(abc.ABC):
         self._next_test_case_number = 1
         self._last_test_case_name = None
         self._recording_index_this_test_case = 0
+        self._using_rpi_pico_analyzer, self._sigrok_connect_string = find_ci_shield_logic_analyzer()
 
 
 
@@ -115,8 +116,6 @@ class SigrokRecorderBase(abc.ABC):
         :param test_name: Name of the test, for data logging
         :param test_case_name: Name of the test case, for data logging
         """
-
-        self._using_rpi_pico_analyzer, self._sigrok_connect_string = find_ci_shield_logic_analyzer()
 
         if self._using_rpi_pico_analyzer:
             # We should be able to run a bit faster here as the RP2350 uses RLE and has more RAM to work with
@@ -398,20 +397,6 @@ def pretty_diff_i2c_data(logger: HtrunLogger, expected: List[I2CBusData], actual
 
 class SigrokI2CRecorder(SigrokRecorderBase):
 
-    # i2c sigrok command
-    SIGROK_I2C_COMMAND = [# Trigger on falling edge of SCL
-                          "--channels",
-                          "D1=SCL,D2=SDA",
-                          "--triggers",
-                          "SCL=f",
-                          ]
-    
-    SIGROK_I2C_ANALYSIS_COMMAND = ["--protocol-decoders",
-                          "i2c:scl=SCL:sda=SDA:address_format=unshifted",  # Set up I2C decoder
-                          "--protocol-decoder-annotations",
-                          "i2c=address-read:address-write:data-read:data-write:start:repeat-start:ack:nack:stop",  # Request output of all detectable conditions
-                          ]
-    
     def __init__(self):
         super().__init__()
         self.logger = HtrunLogger('SigrokI2CRecorder')
@@ -423,7 +408,16 @@ class SigrokI2CRecorder(SigrokRecorderBase):
         :param test_name: Name of the test, for data logging
         :param test_case_name: Name of the test case, for data logging
         """
-        self._start_sigrok(self.SIGROK_I2C_COMMAND, record_time, test_name, test_case_name)
+
+        # i2c sigrok command
+        sigrok_i2c_command = [# Trigger on falling edge of SCL
+            "--channels",
+            "D2,D3=SCL,D4=SDA" if self._using_rpi_pico_analyzer else "D1=SCL,D2=SDA",
+            "--triggers",
+            "SCL=f",
+        ]
+
+        #self._start_sigrok(sigrok_i2c_command, record_time, test_name, test_case_name)
 
     def get_result(self) -> List[I2CBusData]:
         """
@@ -432,8 +426,14 @@ class SigrokI2CRecorder(SigrokRecorderBase):
         :return: Data recorded (list of I2CBusData subclasses).  If nothing was seen before the timeout (logic analyzer never triggered), returns [].
         """
 
+        sigrok_i2c_analysis_command = ["--protocol-decoders",
+                                       "i2c:scl=SCL:sda=SDA:address_format=unshifted",  # Set up I2C decoder
+                                       "--protocol-decoder-annotations",
+                                       "i2c=address-read:address-write:data-read:data-write:start:repeat-start:ack:nack:stop",  # Request output of all detectable conditions
+                                       ]
+
         try:
-            sigrok_output = self._decode_sigrok_data(self.SIGROK_I2C_ANALYSIS_COMMAND)
+            sigrok_output = self._decode_sigrok_data(sigrok_i2c_analysis_command)
         except subprocess.TimeoutExpired:
             return []
 

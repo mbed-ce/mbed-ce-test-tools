@@ -102,6 +102,16 @@
 #define UART_NO_STATIC_PINMAP 1
 #endif
 
+// Overrides for FF_LPC546XX.  Manually set up with jumper wires.
+#if TARGET_FF_LPC546XX
+#define PIN_I2C_SDA p28
+#define PIN_I2C_SCL p27
+#define PIN_FUNC_SEL0 p17
+#define PIN_FUNC_SEL1 p18
+#define PIN_FUNC_SEL2 p19
+#define PIN_SDCARD_ENABLE p16
+#endif
+
 // Overrides for Nucleo H563ZI
 #if TARGET_NUCLEO_H563ZI
 // PA4 must be jumpered to PIN_GPOUT_1_PWM.  SB56 must be disconnected.
