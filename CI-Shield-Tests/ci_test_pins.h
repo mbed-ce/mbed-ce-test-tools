@@ -110,6 +110,13 @@
 #define PIN_FUNC_SEL1 p18
 #define PIN_FUNC_SEL2 p19
 #define PIN_SDCARD_ENABLE p16
+#define PIN_GPOUT_2 p21
+#define PIN_GPIN_2 p22
+#define PIN_GPOUT_1_PWM p23
+#define PIN_GPIN_1 p24
+#define PIN_GPOUT_0 p25
+#define PIN_GPIN_0 p26
+#define PIN_ANALOG_IN p20
 #endif
 
 // Overrides for Nucleo H563ZI
