@@ -119,7 +119,7 @@ class SigrokRecorderBase(abc.ABC):
 
         if self._using_rpi_pico_analyzer:
             # We should be able to run a bit faster here as the RP2350 uses RLE and has more RAM to work with
-            self._sigrok_freq = 10 # MHz
+            self._sigrok_freq = 5 # MHz
         else:
             # This is the fastest that I can *consistently* make work
             self._sigrok_freq = 2 # MHz
@@ -417,7 +417,7 @@ class SigrokI2CRecorder(SigrokRecorderBase):
             "SCL=f",
         ]
 
-        #self._start_sigrok(sigrok_i2c_command, record_time, test_name, test_case_name)
+        self._start_sigrok(sigrok_i2c_command, record_time, test_name, test_case_name)
 
     def get_result(self) -> List[I2CBusData]:
         """

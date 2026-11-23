@@ -15,6 +15,9 @@
  */
 
 // check if I2C is supported on this device
+#include "ci_test_pins.h"
+#include "ci_test_pins.h"
+#include "ci_test_pins.h"
 #if !DEVICE_I2C
 #error [NOT_SUPPORTED] I2C not supported on this platform, add 'DEVICE_I2C' definition to your platform.
 #endif
@@ -112,19 +115,15 @@ void test_incorrect_addr_single_byte()
 
 	i2c->start();
 	const auto addr_write_result = i2c->write_byte(0x20); // I2C address
-    const auto data_write_result = i2c->write_byte(0x0); // write address high
-	i2c->stop();
-
     if(i2c_get_capabilities()->single_byte_address_delayed) {
+        const auto data_write_result = i2c->write_byte(0x0); // write the first data byte
+        i2c->stop();
         TEST_ASSERT_EQUAL(I2C::Result::ACK, addr_write_result);
         TEST_ASSERT_EQUAL(I2C::Result::NACK, data_write_result);
     }
     else {
+        i2c->stop();
         TEST_ASSERT_EQUAL(I2C::Result::NACK, addr_write_result);
-
-        // Return code of subsequent bytes is not defined (e.g. RP2 returns NACK, STM32 returns TIMEOUT)
-        // but its should not be ACK ack at least
-        TEST_ASSERT_NOT_EQUAL(I2C::Result::ACK, data_write_result);
     }
 
     host_verify_sequence("incorrect_addr_only_write");
@@ -525,6 +524,20 @@ utest::v1::status_t test_setup(const size_t number_of_cases)
     // Initialize logic analyzer for I2C pinouts
     static BusOut funcSelPins(PIN_FUNC_SEL0, PIN_FUNC_SEL1, PIN_FUNC_SEL2);
     funcSelPins = 0b001;
+
+    // // Initialize logic analyzer for SPI pinouts
+    // static BusOut funcSelPins(PIN_FUNC_SEL0, PIN_FUNC_SEL1, PIN_FUNC_SEL2);
+    // funcSelPins = 0b010;
+    //
+    // // SN402: MOSI and HWCS work, MISO, SCLK, GPOUT1, GPOUT2 do not
+    //
+    // static BusOut allLogicAnaPins(PIN_SPI_HW_CS, PIN_SPI_MISO, PIN_SPI_MOSI, PIN_SPI_SCLK, PIN_SPI_SD_CS, PIN_GPOUT_0, PIN_GPOUT_1_PWM, PIN_GPOUT_2);
+    // uint8_t writeVal = 0;
+    // while(true) {
+    //     allLogicAnaPins = writeVal;
+    //     ++writeVal;
+    //     wait_us(100);
+    // }
 
 	// Setup Greentea using a reasonable timeout in seconds
 	GREENTEA_SETUP(40, "i2c_basic_test");

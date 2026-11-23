@@ -117,6 +117,11 @@
 #define PIN_GPOUT_0 p25
 #define PIN_GPIN_0 p26
 #define PIN_ANALOG_IN p20
+#define PIN_SPI_SD_CS p8
+#define PIN_SPI_SCLK p11
+#define PIN_SPI_MOSI p12
+#define PIN_SPI_MISO p13
+#define PIN_SPI_HW_CS p14
 #endif
 
 // Overrides for Nucleo H563ZI
