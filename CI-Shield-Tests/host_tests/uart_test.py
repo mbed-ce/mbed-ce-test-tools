@@ -17,7 +17,7 @@ import cy_serial_bridge
 this_script_dir = pathlib.Path(os.path.dirname(__file__))
 sys.path.append(str(this_script_dir / ".."))
 
-from host_test_utils.usb_serial_numbers import CY7C65211_SERIAL_NUMBER
+from host_test_utils.usb_serial_numbers import get_cy7c65211_serial_number
 from host_test_utils.sigrok_interface import SigrokUARTRecorder
 
 class UARTHostTest(BaseHostTest):
@@ -106,8 +106,8 @@ class UARTHostTest(BaseHostTest):
             self.recorder.get_result()
         except subprocess.CalledProcessError as ex:
             self.logger.prn_err("Sigrok failed: " + str(ex))
-        except subprocess.TimeoutExpired as ex:
-            self.logger.prn_err("Sigrok timed out: " + str(ex))
+        except RuntimeError as ex:
+            self.logger.prn_err(str(ex))
 
         # For the UART test we don't do anything with the LA recording, so we can let it slide if it did
         # not trigger for now. Getting rather temperamental behavior here, esp. since the UART baudrate is sometimes
@@ -121,7 +121,7 @@ class UARTHostTest(BaseHostTest):
                                 cy_serial_bridge.DEFAULT_PID,
                                 # Note: Cannot use USART here (even 4-wire!) because it drives the DSR/DTR pins, which shorts out the MCU Tx line
                                 cy_serial_bridge.OpenMode.UART_CDC,
-                                CY7C65211_SERIAL_NUMBER)
+                               get_cy7c65211_serial_number())
         
         # Use port in nonblocking mode -- we want to take all data available at the time the MCU tells us to check
         self.uart.timeout = 0
@@ -141,6 +141,6 @@ class UARTHostTest(BaseHostTest):
                 cy_serial_bridge.DEFAULT_VID,
                 cy_serial_bridge.DEFAULT_PID,
                 cy_serial_bridge.OpenMode.I2C_CONTROLLER,
-                CY7C65211_SERIAL_NUMBER) as i2c_bridge:
+                get_cy7c65211_serial_number()) as i2c_bridge:
             pass
 

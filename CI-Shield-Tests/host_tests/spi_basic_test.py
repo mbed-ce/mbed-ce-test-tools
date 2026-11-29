@@ -53,8 +53,8 @@ class SpiBasicTestHostTest(BaseHostTest):
         try:
             spi_transactions = self.recorder.get_result()
             success = pretty_diff_spi_data(self.logger, self.SEQUENCES[value], spi_transactions)
-        except subprocess.TimeoutExpired:
-            self.logger.prn_err("Logic analyzer did not trigger")
+        except RuntimeError as ex:
+            self.logger.prn_err(str(ex))
             success = False
 
         self.send_kv('verify_sequence', 'complete' if success else 'failed')
@@ -92,8 +92,14 @@ class SpiBasicTestHostTest(BaseHostTest):
         Called at the end of test cases which do not do verification and just want to print the recorded data.
         """
 
-        self.logger.prn_inf("Saw on the SPI bus: " + str(self.recorder.get_result()[0]))
+        try:
+            result = self.recorder.get_result()
+        except RuntimeError as ex:
+            self.logger.prn_err(str(ex))
+            self.send_kv('print_spi_data', 'failed')
+            return
 
+        self.logger.prn_inf("Saw on the SPI bus: " + str(result[0]))
         self.send_kv('print_spi_data', 'complete')
 
     def setup(self):

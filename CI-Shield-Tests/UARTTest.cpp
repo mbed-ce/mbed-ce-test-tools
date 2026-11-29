@@ -514,7 +514,7 @@ void test_receive_rts_signal() {
 
 utest::v1::status_t test_setup(const size_t number_of_cases) {
     // Setup Greentea using a reasonable timeout in seconds
-    GREENTEA_SETUP(60, "uart_test");
+    GREENTEA_SETUP(90, "uart_test");
 
     // Set up mux for UART
     static BusOut funcSelPins(PIN_FUNC_SEL0, PIN_FUNC_SEL1, PIN_FUNC_SEL2);

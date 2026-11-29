@@ -20,6 +20,7 @@ from typing import List, cast, Optional, Tuple
 from dataclasses import dataclass
 import pathlib
 
+import serial
 import usb1
 from serial.tools import list_ports_common, list_ports
 
@@ -27,11 +28,11 @@ from . import usb_serial_numbers
 
 from mbed_host_tests.host_tests_logger import HtrunLogger
 
-def find_ci_shield_logic_analyzer() -> tuple[bool, str]:
+def find_ci_shield_logic_analyzer() -> tuple[bool, str, str]:
     """
     Find the CI shield logic analyzer according to the ``MBED_CI_SHIELD_SERIAL_NUMBER`` env variable
 
-    :return: Tuple of (is rp2350, connection string for Sigrok)
+    :return: Tuple of (is rp2350, usb or serial port name, connection string for Sigrok)
     """
 
     if not "MBED_CI_SHIELD_SERIAL_NUMBER" in os.environ:
@@ -52,7 +53,8 @@ def find_ci_shield_logic_analyzer() -> tuple[bool, str]:
                         # The script that builds fx2lafw firmware images sets the serial number to this format
                         if dev.getSerialNumber() == fx2lafw_serial_number:
                             # Found it!
-                            return False, f"fx2lafw:conn={dev.getBusNumber()}.{dev.getDeviceAddress()}"
+                            usb_string = f"fx2lafw:conn={dev.getBusNumber()}.{dev.getDeviceAddress()}"
+                            return False, usb_string, f"fx2lafw:conn={usb_string}"
                     except usb1.USBError as ex:
                         raise RuntimeError(f"Found USB device matching FX2LAFW logic analyzer VID & PID, but cannot open it.  Check udev rules (on Linux) or WinUSB driver (on Windows)") from ex
 
@@ -69,7 +71,7 @@ def find_ci_shield_logic_analyzer() -> tuple[bool, str]:
                 # So we have to lowercase both values before comparing them.
                 if serial_port.serial_number.lower() == expected_serno.lower():
                     # Found!
-                    return True, "raspberrypi-pico:conn=" + serial_port.device
+                    return True, serial_port.device, "raspberrypi-pico:conn=" + serial_port.device
 
         raise RuntimeError("Could not find logic analyzer serial device for shield with serial number " + serno)
 
@@ -101,7 +103,7 @@ class SigrokRecorderBase(abc.ABC):
         self._next_test_case_number = 1
         self._last_test_case_name = None
         self._recording_index_this_test_case = 0
-        self._using_rpi_pico_analyzer, self._sigrok_connect_string = find_ci_shield_logic_analyzer()
+        self._using_rpi_pico_analyzer, self._analyzer_port_string, self._sigrok_connect_string = find_ci_shield_logic_analyzer()
 
 
 
@@ -188,14 +190,25 @@ class SigrokRecorderBase(abc.ABC):
 
         # Wait for sigrok to finish
         try:
-            # Timeout is a guess for how long the sigrok process will take to record data and exit.
+            # Timeout is a guess for how long the sigrok process will take to finish recording data and exit.
             # If the trigger condition is not reached, this timeout will trigger.
-            self._sigrok_process.wait(timeout=5)
+            self._sigrok_process.wait(timeout=2)
         except subprocess.TimeoutExpired:
-
             # Recommended by the subprocess docs to kill manually if the timeout has expired
             self._sigrok_process.kill()
-            raise
+
+            # In testing, with the RPi Pico-based analyzer, killing the Sigrok process seems to leave the analyzer
+            # in a bad state that makes the next record operation fail.
+            # Sending a "reset" command (*) and waiting a bit seems to improve the situation.
+            # Filed a bug upstream: https://github.com/pico-coder/sigrok-pico/issues/81
+            if self._using_rpi_pico_analyzer:
+                time.sleep(2)
+                with serial.Serial(self._analyzer_port_string) as sigrok_pico_port:
+                    sigrok_pico_port.write(b"*")
+                    sigrok_pico_port.flush()
+                time.sleep(2)
+
+            raise RuntimeError("Logic analyzer never triggered!")
 
         if self._sigrok_process.returncode != 0:
             raise RuntimeError("Sigrok failed!")
@@ -537,12 +550,20 @@ class SigrokSPIRecorder(SigrokRecorderBase):
         self._cpha = spi_mode % 2
 
         # spi sigrok command
-        if cs_pin is not None:
-            # Trigger on falling edge of CS
-            sigrok_spi_command = ["--channels", f"D3=SCLK,D2=MOSI,D1=MISO,{cs_pin}=CS", "--triggers", "CS=f"]
+        if self._using_rpi_pico_analyzer:
+            if cs_pin is not None:
+                # Trigger on falling edge of CS
+                sigrok_spi_command = ["--channels", f"D5=SCLK,D4=MOSI,D3=MISO,D2,{cs_pin}=CS", "--triggers", "CS=f"]
+            else:
+                # Trigger on any edge of clock
+                sigrok_spi_command = ["--channels", f"D5=SCLK,D4=MOSI,D3=MISO,D2", "--triggers", "SCLK=e"]
         else:
-            # Trigger on any edge of clock
-            sigrok_spi_command = ["--channels", f"D3=SCLK,D2=MOSI,D1=MISO", "--triggers", "SCLK=e"]
+            if cs_pin is not None:
+                # Trigger on falling edge of CS
+                sigrok_spi_command = ["--channels", f"D3=SCLK,D2=MOSI,D1=MISO,{cs_pin}=CS", "--triggers", "CS=f"]
+            else:
+                # Trigger on any edge of clock
+                sigrok_spi_command = ["--channels", f"D3=SCLK,D2=MOSI,D1=MISO", "--triggers", "SCLK=e"]
 
         self._start_sigrok(sigrok_spi_command, record_time, test_name, test_case_name)
 
@@ -704,7 +725,8 @@ class SigrokUARTRecorder(SigrokRecorderBase):
         # Record the UART lines plus RTS. Trigger on an edge on Tx or Rx.
         # Note that setting a trigger on BOTH Tx and Rx does not seem to work (I think it is looking
         # for them to both trigger at the exact same time?) so we have to pick one or the other.
-        sigrok_command = ["--channels", f"D3=MCU_RX,D2=MCU_RTS,D0=MCU_TX",
+        sigrok_command = ["--channels",
+                          "D5=MCU_RX,D4=MCU_RTS,D3,D2=MCU_TX" if self._using_rpi_pico_analyzer else "D3=MCU_RX,D2=MCU_RTS,D0=MCU_TX",
                           "--triggers", f"MCU_{'RX' if mcu_rx_first else 'TX'}=f"]
 
         self._start_sigrok(sigrok_command, record_time, test_name, test_case_name)

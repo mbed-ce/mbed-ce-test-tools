@@ -117,11 +117,18 @@
 #define PIN_GPOUT_0 p25
 #define PIN_GPIN_0 p26
 #define PIN_ANALOG_IN p20
-#define PIN_SPI_SD_CS p8
-#define PIN_SPI_SCLK p11
-#define PIN_SPI_MOSI p12
-#define PIN_SPI_MISO p13
-#define PIN_SPI_HW_CS p14
+
+// Note: This board only makes two SPIs available, and the only one with HW CS is FC0,
+// which is already used for the STDIO uart on the board. So, we have to use a regular GPIO
+// even for the "HW_CS" pin. Infinite sadness.
+#define PIN_SPI_SCLK p7
+#define PIN_SPI_MOSI p5
+#define PIN_SPI_MISO p6
+#define PIN_SPI_HW_CS p8
+#define PIN_SPI_SD_CS p11
+
+#define PIN_UART_MCU_RX p9
+#define PIN_UART_MCU_TX p10
 #endif
 
 // Overrides for Nucleo H563ZI
