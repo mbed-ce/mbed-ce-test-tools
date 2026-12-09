@@ -78,7 +78,7 @@ class SPISlaveCommsTest(BaseHostTest):
         """
 
         # Everything we do in this test should complete in under 0.1s
-        self.recorder.record(cs_pin="D0", 
+        self.recorder.record(cs_pin="D2" if self.recorder._using_rpi_pico_analyzer else "D0",
                              record_time=0.1, 
                              test_name=self.config.test_name, 
                              test_case_name=self.current_test_case_name, 

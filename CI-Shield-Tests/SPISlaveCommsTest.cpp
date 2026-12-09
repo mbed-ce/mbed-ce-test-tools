@@ -161,7 +161,7 @@ void test_one_byte_rx_only()
     greentea_send_kv("set_sclk_freq", "100000");
     host_start_spi_logging();
 
-    // Note: because of the SPI mirror resistor, if this MCU does not drive MISO, MISO it should match MOSI.
+    // Note: because of the SPI mirror resistor, if this MCU does not drive MISO, MISO should match MOSI.
     greentea_send_kv("do_transaction", "0x25 expected_response 0x25");
 
     uint8_t byteRxed = 0;

@@ -119,12 +119,11 @@
 #define PIN_ANALOG_IN p20
 
 // Note: This board only makes two SPIs available, and the only one with HW CS is FC0,
-// which is already used for the STDIO uart on the board. So, we have to use a regular GPIO
-// even for the "HW_CS" pin. Infinite sadness.
+// which is already used for the STDIO uart on the board. So, we have to bodge wire P1_26.
 #define PIN_SPI_SCLK p7
 #define PIN_SPI_MOSI p5
 #define PIN_SPI_MISO p6
-#define PIN_SPI_HW_CS p8
+#define PIN_SPI_HW_CS P1_26 // Must attach bodge wire and connect to CI shield
 #define PIN_SPI_SD_CS p11
 
 #define PIN_UART_MCU_RX p9
